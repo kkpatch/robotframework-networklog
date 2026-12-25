@@ -53,3 +53,43 @@ def test_html_and_shell_are_escaped():
     call["start"] = 0
     assert "<script>" not in N.render([call])
     assert "'GET|calc'" in call["curl"]
+
+
+@pytest.mark.parametrize("text", ["2026-12-25 01:00:17", "from 2026-12-25 23:59 to 2026-12-26 00:10"])
+def test_dates_stay_readable(text):
+    assert N.mask_text(text) == text
+
+
+@pytest.mark.parametrize("text", ["2026-12-25 0100", "2012 1225 1234 5678", "1234567890", "12026-12-25 01:00", "2026-13-25 01:00"])
+def test_numbers_that_only_look_like_dates_are_masked(text):
+    assert N.mask_text(text).startswith("***")
+
+
+def test_number_after_a_date_is_masked():
+    assert "0812345678" not in N.mask_text("2026-12-25 01:00:17 0812345678")
+
+
+def with_response(status, size, body_size, method="GET"):
+    e = entry(method=method, resp="")
+    e["response"].update(status=status, bodySize=body_size)
+    e["response"]["content"]["size"] = size
+    call = N.read_entry(e, False, 30)
+    call["start"] = 0
+    return call
+
+
+@pytest.mark.parametrize("args, start", [
+    ((200, -1, 429), "Not recorded"), ((200, -1, -743), "Not recorded"), ((200, 0, 1951), "No body"), ((204, 0, 470), "No body"),
+    ((302, -1, 456), "No body"), ((200, -1, 429, "HEAD"), "No body"), ((-1, -1, -1), "No reply")])
+def test_missing_body_says_why(args, start):
+    assert with_response(*args)["response"].startswith(start)
+
+
+def test_errors_with_a_status_come_before_calls_without_a_reply():
+    ok, silent, bad = (with_response(s, 0, 0) for s in (200, -1, 401))
+    page = N.render([ok, silent, bad])
+    assert "<h4>1 of 3 API calls failed, 1 got no reply</h4>" in page
+    assert page.index("<b>401</b>") < page.index("<b>No reply</b>")
+    assert "Call 3 of 3" in page
+    assert "<h4>1 of 2 API calls got no reply</h4>" in N.render([ok, silent])
+    assert "<h4>1 of 2 API calls failed</h4>" in N.render([ok, bad])

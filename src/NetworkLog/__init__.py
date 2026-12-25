@@ -40,7 +40,9 @@ BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[\w.~+/=-]{16,}")
 URL_LOGIN = re.compile(r"://[^/\s@]+@")
 URL_VALUE = re.compile(r"([?&#;])([^=&?#;\s]{1,80})=([^&#;\s\"'<>]+)")
 CURL_SKIPS = {"host", "connection", "content-length", "accept-encoding"}   # added by curl itself, or would change the result
-LONG_NUMBER = re.compile(r"\d(?:[ -]?\d){9,18}")   # 10-19 digits, like account numbers. The last 4 stay visible.
+# 10-19 digits, like account numbers. The last 4 stay visible. Group 1 is a date before a time, 2026-12-25 01:00, which is kept.
+LONG_NUMBER = re.compile(r"(?<!\d)((?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]) (?:[01]\d|2[0-3])(?=:[0-5]\d))"
+                         r"|\d(?:[ -]?\d){9,18}")
 
 # Page files are hidden at first and move to the main table only when they fail
 PAGE_FILES = re.compile(r"^(image|font|audio|video)/|^text/(css|html|javascript)|javascript|font|wasm")
@@ -227,12 +229,23 @@ def read_entry(entry, real_curl, slow_after):
         "slow": entry.get("time", 0) > slow_after * 1000,
         "slow_after": slow_after,
         "request": mask_body((request.get("postData") or {}).get("text")),
-        "response": "" if page_file and not bad else mask_body(content.get("text"), content.get("encoding")),
+        "response": "" if page_file and not bad else response_body(request, response),
         "request_headers": mask_headers(request.get("headers", [])),
         "response_headers": mask_headers(response.get("headers", [])),
         "curl": to_curl(request, real_curl),
         "real_curl": real_curl,
     }
+
+
+def response_body(request, response):
+    content, status = response.get("content", {}), response["status"]
+    if status <= 0:
+        return "No reply"
+    # The HAR has size -1 when the browser dropped the body before it was saved
+    dropped = not content.get("text") and content.get("size") == -1 and response.get("bodySize", 0) != 0
+    if dropped and request["method"] != "HEAD" and status != 204 and not 300 <= status < 400:
+        return "Not recorded. The page probably changed before the body was saved."
+    return mask_body(content.get("text"), content.get("encoding"))
 
 
 def is_secret(name):
@@ -245,7 +258,7 @@ def is_secret_query(name):
 
 
 def mask_number(text):
-    return LONG_NUMBER.sub(lambda m: "***" + re.sub(r"\D", "", m.group())[-4:], text)
+    return LONG_NUMBER.sub(lambda m: m[1] or "***" + re.sub(r"\D", "", m[0])[-4:], text)
 
 
 def mask_text(text):
@@ -423,15 +436,19 @@ def render(calls, picture=""):
     if main:
         first = min(c["start"] for c in main)
         last = max(c["start"] + c["ms"] for c in main)
-    errors = [(n, c) for n, c in enumerate(main, 1) if c["bad"]]
+    # Calls with a status come first, because calls without a reply are often just cancelled by a page change
+    errors = sorted(((n, c) for n, c in enumerate(main, 1) if c["bad"]), key=lambda e: e[1]["status"] <= 0)
     slow = [c for c in main if c["slow"]]
     cards = [
         f'<details class="err"{"" if i else " open"}><summary><b>{status_of(c)}</b>{api_of(c)}'
         f'<span>Call {n} of {len(main)}</span>{time_of(c)}</summary>{bodies_of(c)}</details>'
         for i, (n, c) in enumerate(errors)]
     if errors:
-        silent = any(c["status"] <= 0 for _, c in errors)
-        title = f"{len(errors)} of {len(main)} API calls failed{' or got no response' if silent else ''}"
+        silent = sum(c["status"] <= 0 for _, c in errors)
+        failed = len(errors) - silent
+        title = f"{failed or silent} of {len(main)} API calls {'failed' if failed else 'got no reply'}"
+        if failed and silent:
+            title += f", {silent} got no reply"
     elif slow:
         title = f"No API errors, but {len(slow)} of {len(main)} calls took longer than {main[0]['slow_after']:g} s"
     elif main:
