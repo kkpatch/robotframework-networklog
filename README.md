@@ -1,0 +1,53 @@
+# robotframework-networklog
+
+When a test that uses [Browser library](https://robotframework-browser.org) fails, this library shows the API calls made in that test under the failed keyword in `log.html`.
+
+![API calls of a failed test in log.html: the call that returned 500, with its request and response, above a timeline of all calls](https://raw.githubusercontent.com/kkpatch/robotframework-networklog/main/docs/log.png)
+
+## Install
+
+```
+pip install robotframework-networklog
+```
+
+Browser library also needs its own setup once: run `rfbrowser init`, or install `robotframework-browser-batteries`.
+
+## Use
+
+```robotframework
+*** Settings ***
+Library           Browser
+Library           NetworkLog
+Suite Setup       Open Browser With Network Log    https://example.com
+Suite Teardown    Close Browser
+```
+
+Run your tests as usual. No extra options are needed.
+
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `browser` | `chromium` | Passed to New Browser |
+| `headless` | `False` | Passed to New Browser |
+| `channel` | none | Use an installed browser, such as `msedge` |
+| `api_pattern` | record everything | Record only URLs containing this text, such as `/api/,/gateway/` |
+| `slow_after` | `30s` | Calls slower than this are orange |
+| `real_curl` | `False` | `True` puts real tokens in the curl button |
+
+Other arguments go to New Context.
+
+## Sensitive data
+
+- Passwords, tokens, cookies, API keys, JWTs and numbers of 10 digits or more (last 4 kept) are masked before anything is written to the log.
+- **Not masked:** names, email addresses, postal addresses, amounts, keyword arguments, and anything visible in the screenshot.
+- `real_curl=True` writes real tokens to `log.html` and `output.xml`. Do not use it where other people can open the results.
+- Raw network files stay in the temp folder during the run and are deleted at the end. If the process is killed, delete the `network-log-*` folders in temp yourself.
+- The library sends nothing anywhere.
+
+## Limits
+
+- Only the browser opened with `Open Browser With Network Log` is recorded, not contexts your tests open themselves.
+- Only calls made by the browser are recorded, not those made with RequestsLibrary.
+
+## License
+
+MIT
