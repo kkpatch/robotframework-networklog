@@ -9,8 +9,8 @@ description = "Shows the API calls of a failed Browser library test inside Robot
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.10"
-dependencies = ["robotframework>=7.1.1,<8", "robotframework-browser>=18.0"]
+requires-python = ">=3.9"
+dependencies = ["robotframework>=7.0,<8", "robotframework-browser>=18.0"]
 keywords = ["robotframework", "playwright", "testing", "network", "har"]
 classifiers = [
     "Development Status :: 4 - Beta",

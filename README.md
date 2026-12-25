@@ -10,7 +10,7 @@ When a test that uses [Browser library](https://robotframework-browser.org) fail
 pip install robotframework-networklog
 ```
 
-Works with Python 3.10+, Robot Framework 7.1.1+ and Browser library 18.0+. Versions you already have are kept if they are new enough.
+Works with Python 3.9+, Robot Framework 7.0+ and Browser library 18.0+. Versions you already have are kept if they are new enough.
 
 Browser library also needs its own setup once: run `rfbrowser init`, or install `robotframework-browser-batteries`.
 
