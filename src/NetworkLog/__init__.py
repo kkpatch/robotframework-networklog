@@ -26,7 +26,7 @@ from robot.output import LOGGER
 from robot.output.loggerapi import LoggerApi
 from robot.utils import escape as escape_robot, timestr_to_secs
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 # Names to mask. Case, dashes and underscores are ignored, so access_token matches accessToken.
 SECRET_WORDS = ("password", "passwd", "passcode", "token", "secret", "otp", "cvv", "apikey", "accesskey", "privatekey",
