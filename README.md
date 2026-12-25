@@ -26,16 +26,21 @@ Suite Teardown    Close Browser
 
 Run your tests as usual. No extra options are needed.
 
+It takes the same arguments as `Open Browser`, in the same order: `url`, `browser`, `headless`, `pause_on_failure` and `bypassCSP`. Only the default of `pause_on_failure` differs: it is `False`, so that a failed test does not stop the run and wait for Enter.
+
+All arguments of `New Browser`, `New Context` and `New Page` work too, except `recordHar`, which this library sets itself. `proxy` goes to `New Context`. For example, to maximize the window in an installed Edge:
+
+```robotframework
+Open Browser With Network Log    https://example.com    channel=msedge    args=['--start-maximized']    viewport=None
+```
+
+These arguments are for the network log:
+
 | Argument | Default | Meaning |
 | --- | --- | --- |
-| `browser` | `chromium` | Passed to New Browser |
-| `headless` | `False` | Passed to New Browser |
-| `channel` | none | Use an installed browser, such as `msedge` |
 | `api_pattern` | record everything | Record only URLs containing this text, such as `/api/,/gateway/` |
 | `slow_after` | `30s` | Calls slower than this are orange |
 | `real_curl` | `False` | `True` puts real tokens in the curl button |
-
-Other arguments go to New Context.
 
 ## Sensitive data
 

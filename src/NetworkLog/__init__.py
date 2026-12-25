@@ -26,7 +26,7 @@ from robot.output import LOGGER
 from robot.output.loggerapi import LoggerApi
 from robot.utils import escape as escape_robot, timestr_to_secs
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 # Names to mask. Case, dashes and underscores are ignored, so access_token matches accessToken.
 SECRET_WORDS = ("password", "passwd", "passcode", "token", "secret", "otp", "cvv", "apikey", "accesskey", "privatekey",
@@ -47,6 +47,10 @@ LONG_NUMBER = re.compile(r"(?<!\d)((?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12
 # Page files are hidden at first and move to the main table only when they fail
 PAGE_FILES = re.compile(r"^(image|font|audio|video)/|^text/(css|html|javascript)|javascript|font|wasm")
 
+# Arguments of New Browser. Any other extra argument goes to New Context, including proxy, which both accept.
+BROWSER_OPTIONS = {"args", "chromiumSandbox", "devtools", "downloadsPath", "env", "executablePath", "firefoxUserPrefs", "handleSIGHUP",
+                   "handleSIGINT", "handleSIGTERM", "ignoreDefaultArgs", "reuse_existing", "slowMo", "timeout"}
+
 
 @library(scope="GLOBAL", version=__version__)
 class NetworkLog:
@@ -56,37 +60,51 @@ class NetworkLog:
         self.recorder = None
 
     @keyword
-    def open_browser_with_network_log(self, url=None, browser="chromium", headless: bool = False, api_pattern=None,
-                                      real_curl: bool = False, slow_after="30s", channel=None, **context_options):
+    def open_browser_with_network_log(self, url=None, browser="chromium", headless: bool = False, pause_on_failure: bool = False,
+                                      bypassCSP: bool = True, *, api_pattern=None, real_curl: bool = False, slow_after="30s",
+                                      channel=None, wait_until=None, **options):
         """Use this instead of Open Browser in Suite Setup. The rest of the tests stay the same.
 
         Test files must still import Browser themselves.
 
+        Takes the same arguments as Open Browser, in the same order. Only the default of pause_on_failure differs:
+        it is False here, so that a failed test does not stop the run and wait for Enter.
+
+        All arguments of New Browser, New Context and New Page work too, such as channel, args, viewport or locale.
+        The exception is recordHar, which this library sets itself. proxy goes to New Context.
+
+        To maximize the window: args=['--start-maximized']    viewport=None
+
         - api_pattern: record only URLs containing this text. Separate several with commas: /api/,/gateway/. Default: record everything.
         - real_curl: True puts real tokens in the curl button. Do not share a log made this way.
         - slow_after: calls slower than this are orange. Accepts 10 or 1 min.
-        - channel: use an installed browser, such as msedge or chrome, instead of downloading Chromium.
-        - Other arguments go to New Context, such as viewport or locale.
         """
         if url is None:
             # Robot Framework reads https://site/?a=b as an argument named "https://site/?a"
-            name = next((k for k in context_options if not k.isidentifier()), None)
-            if name is None:
-                raise ValueError("url is missing")
-            url = f"{name}={context_options.pop(name)}"
+            name = next((k for k in options if not k.isidentifier()), None)
+            if name is not None:
+                url = f"{name}={options.pop(name)}"
+        if "recordHar" in options:
+            raise ValueError("recordHar cannot be used here, because NetworkLog records its own HAR file")
+        browser_options = {k: options.pop(k) for k in list(options) if k in BROWSER_OPTIONS}
+        if channel is not None:
+            browser_options["channel"] = channel
         slow_after = timestr_to_secs(slow_after)
         if self.recorder is None or self.recorder.closed:
             self.recorder = Recorder()
             LOGGER.register_logger(self.recorder)
         har = self.recorder.new_file(api_pattern, real_curl, slow_after)
-        run("New Browser", browser=browser, headless=headless, channel=channel)
-        run("New Context", recordHar=har, **context_options)
-        BuiltIn().run_keyword("New Page", escape_robot(str(url)))
+        browser_id = run("New Browser", browser=browser, headless=headless, **browser_options)
+        run("New Context", recordHar=har, bypassCSP=bypassCSP, **options)
+        page = [] if url is None else [escape_robot(str(url))]
+        run("New Page", *page, **({} if wait_until is None else {"wait_until": wait_until}))
+        if pause_on_failure:
+            BuiltIn().get_library_instance("Browser").pause_on_failure.add(browser_id)
 
 
-def run(name, **options):
+def run(name, *args, **options):
     # Passed as text so Browser library converts the types, as it does in a .robot file
-    BuiltIn().run_keyword(name, *(f"{k}={escape_robot(str(v))}" for k, v in options.items() if v is not None))
+    return BuiltIn().run_keyword(name, *args, *(f"{k}={escape_robot(str(v))}" for k, v in options.items()))
 
 
 class Recorder(LoggerApi):
