@@ -26,7 +26,7 @@ from robot.output import LOGGER
 from robot.output.loggerapi import LoggerApi
 from robot.utils import escape as escape_robot, timestr_to_secs
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 
 # Names to mask. Case, dashes and underscores are ignored, so access_token matches accessToken.
 SECRET_WORDS = ("password", "passwd", "passcode", "token", "secret", "otp", "cvv", "apikey", "accesskey", "privatekey",
@@ -449,11 +449,9 @@ def fold(headers):
 def render(calls, picture=""):
     main = [c for c in calls if not c["extra"]]
     extra = [c for c in calls if c["extra"]]
+    # Both tables use the same time scale, so their bars can be compared
     first = min(c["start"] for c in calls)
     last = max(c["start"] + c["ms"] for c in calls)
-    if main:
-        first = min(c["start"] for c in main)
-        last = max(c["start"] + c["ms"] for c in main)
     # Calls with a status come first, because calls without a reply are often just cancelled by a page change
     errors = sorted(((n, c) for n, c in enumerate(main, 1) if c["bad"]), key=lambda e: e[1]["status"] <= 0)
     slow = [c for c in main if c["slow"]]
@@ -484,9 +482,8 @@ def render(calls, picture=""):
     if main:
         parts.append(f"<h5>All API calls</h5>{rows_of(main, first, last)}")
     if extra:
-        begin, end = min(c["start"] for c in extra), max(c["start"] + c["ms"] for c in extra)
         parts.append(f'<details class="more"><summary>Page files ({len(extra)})</summary>'
-                     f'{rows_of(extra, begin, end)}</details>')
+                     f'{rows_of(extra, first, last)}</details>')
     return "".join(parts) + "</div>"
 
 

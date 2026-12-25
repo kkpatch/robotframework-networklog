@@ -93,3 +93,12 @@ def test_errors_with_a_status_come_before_calls_without_a_reply():
     assert "Call 3 of 3" in page
     assert "<h4>1 of 2 API calls got no reply</h4>" in N.render([ok, silent])
     assert "<h4>1 of 2 API calls failed</h4>" in N.render([ok, bad])
+
+
+def test_api_calls_and_page_files_share_one_time_scale():
+    api, page_file = (with_response(200, 0, 0) for _ in range(2))
+    api.update(start=1000, ms=500)
+    page_file.update(start=0, ms=2000, extra=True)
+    page = N.render([api, page_file])
+    assert page.count("<span>0.000 s</span><span>2.000 s</span>") == 2
+    assert "left:50.00%;width:25.00%" in page and "left:0.00%;width:100.00%" in page
